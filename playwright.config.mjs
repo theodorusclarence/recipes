@@ -6,6 +6,6 @@ export default defineConfig({
   testMatch: '**/test.mjs',
   globalSetup: './scripts/build-fixtures.mjs',
   reporter: process.env.CI ? 'github' : 'list',
-  use: { viewport: { width: 1200, height: 1000 }, deviceScaleFactor: 1 },
+  use: { viewport: { width: 1200, height: 1000 }, deviceScaleFactor: 1, trace: 'retain-on-failure' },
   projects: ['chromium', 'webkit', 'firefox'].map((browserName) => ({ name: browserName, use: { browserName } })),
 });
