@@ -45,7 +45,9 @@
   color: var(--drag-fg);
 }
 
-.drag-row + .drag-row {
+/* The line above a row, from where the row sits on screen (data-line), not its DOM position:
+   rows move by transform during a drag, so a sibling selector would draw it in the wrong place. */
+.drag-row[data-line] {
   box-shadow: inset 0 1px var(--drag-line);
 }
 
@@ -97,6 +99,7 @@
    starts on it never scrolls the page; the rest of the row still scrolls. 44px wide. */
 .drag-handle {
   display: grid;
+  font: inherit;
   place-items: center;
   align-self: stretch;
   width: 44px;
@@ -153,6 +156,7 @@
 
 /* Rule 1: the copy that follows the pointer. Same height and padding as a row, solid fill. */
 .drag-copy {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -172,6 +176,18 @@
   place-items: center;
   width: 44px;
   color: var(--drag-fg);
+  transition: color 220ms var(--drag-ease);
+}
+
+/* The row's line, faded in on landing when the slot has a row above it. */
+.drag-copy::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--drag-line);
+  opacity: 0;
+  transition: opacity 220ms var(--drag-ease);
 }
 
 /* The lift starts from the row's own corners (round where a card clips it). */
@@ -218,6 +234,41 @@
   transform: none;
   box-shadow: none;
   border-radius: var(--drag-settle-radius, 0);
+}
+
+/* Aiming into a row, the copy reads "Into Food"; landing, it reads as the row again. */
+.drag-copy .drag-row-label {
+  position: relative;
+  transition: color 150ms;
+}
+
+.drag-copy-into {
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  color: var(--drag-fg);
+  transition: opacity 150ms;
+}
+
+.drag-copy[data-into] .drag-row-label {
+  color: transparent;
+}
+
+.drag-settle .drag-copy[data-into] .drag-row-label {
+  color: inherit;
+}
+
+.drag-settle .drag-copy-into {
+  opacity: 0;
+}
+
+/* The held handle is pressed; the landed row's handle is at rest. */
+.drag-settle .drag-copy .drag-handle-icon {
+  color: var(--drag-muted);
+}
+
+.drag-settle .drag-copy[data-line]::before {
+  opacity: 1;
 }
 
 .drag-sr-only {

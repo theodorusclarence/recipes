@@ -83,9 +83,11 @@ createPortal(
 **Check:** Drag a row slowly over the others, then release. At no point can you read a row through
 the copy.
 
+This holds for every drop, a drop into a group included: the copy flies into a real slot (rule 10)
+and never fades out.
+
 **Note:** money-manager sinks the copy into a folded group with a fade (scale to 94%, opacity to 0
-in 180ms). This recipe does not: a drop into a group flies into a real slot like any other drop
-(rule 9), so the copy never fades.
+in 180ms). This recipe replaced that on 2026-12-02.
 
 ## 2. The lifted row keeps its box and shows a dashed slot
 
@@ -95,9 +97,16 @@ On lift, the row stays in the list at its full size. Its content turns `visibili
 dashed box is drawn inside it, absolutely positioned. The copy starts exactly over the row: same
 top, same height.
 
+The dashed slot always sits exactly where the row will land, for every target: a slot between
+rows, back home, and a drop into a group (right under the group's row, indented as its child; rule
+9). It never stays behind where the row last was.
+
 **Why:** Removing the row, or `display: none`, collapses its height and pulls every row below it up
-by one row the moment you lift. That is the layout shift at drag start. The dashed slot also shows
-where the row will land.
+by one row the moment you lift. That is the layout shift at drag start. The slot is a promise of
+where the row lands; a slot anywhere else is wrong, and the drop then has to jump. Found on
+2026-12-02: hovering "move into" left the slot above the target row instead of under it.
+
+<!-- 2026-12-02: "this is incorrect, it should go under, not on top. the placeholder i mean" -->
 
 **Code:**
 
@@ -111,7 +120,8 @@ where the row will land.
 ```
 
 **Check:** Press and hold a handle. Nothing in the list moves by a pixel; the row turns into a
-dashed box under a copy that covers it exactly.
+dashed box under a copy that covers it exactly. Aim at every kind of target, then drop: the copy
+lands on the dashed slot every time.
 
 ## 3. Rows slide aside by transform; the DOM order changes only at the drop
 
@@ -146,7 +156,10 @@ is where the row will land, and the list is as tall as before.
 `status: owner`
 
 The copy lands first; only then do the new order and the cleared offsets commit, in one frame, with
-transitions off for that frame. In dnd-kit, commit from the drop animation's `sideEffects`
+transitions off for that frame. On that frame the landed copy and the real row are pixel-identical:
+the same corners (as a rounded card clips the row in that slot), the same indent, the same fill,
+the same trailing parts (a child count) and the same text. Any difference is a layout shift, even
+when no box moves (rule 6 lists how the copy matches). In dnd-kit, commit from the drop animation's `sideEffects`
 cleanup, inside `flushSync`, before dnd-kit shows the row again. Then scroll by however far the row
 that moved (or the group it went into) shifted, so it holds its place on screen.
 
@@ -171,8 +184,12 @@ sideEffects: (params) => {
 ```
 
 **Check:** Record a drop at 60fps (or step through it in the browser's animation panel). In every
-frame the other rows stay still, and the last frame of the copy matches the first frame of the real
-row.
+frame the other rows stay still. Compare the copy's last frame with the row's first frame at the
+top and bottom of a rounded card, for a child, and for a group with a count: they are the same
+picture.
+
+<!-- 2026-12-02: "the edge on flat, still have layout shift when dropping, the corner";
+     "the child nested also have layout shift when dropping" -->
 
 ## 5. Touch lifts on a 70ms hold of a 44px handle
 
@@ -289,13 +306,10 @@ For a list of groups one level deep (a category with children):
   (an accent ring on the row, and the copy reads "Into Food"), and the top and bottom quarters open
   the slot above or below. A row with children of its own cannot go into another row; every row
   splits in halves for it.
-- "Move into" opens the dashed slot right under that row, indented as its child: the slot always
-  shows where the row will land, never where it last was.
 - A slot between the children of an open group drops into that group; the dashed slot is indented.
   A slot between top-level rows makes the row top-level.
-- A move into a group puts the row first in it, in the slot under the group's row, and that group
-  opens below it. The copy flies into that slot like any drop (rule 6). Otherwise the list stays as
-  the drag left it: groups that folded stay folded.
+- After the drop the list stays as the drag left it: groups that folded stay folded. Only the group
+  a row moved into opens (rule 10).
 - The keyboard moves a row among its own siblings only. Moving a row to another group from the
   keyboard belongs in the row's edit sheet, as a parent picker.
 
@@ -305,8 +319,36 @@ that just placed one: the layout shift after a drop that rule 4 forbids.
 
 **Check:** In a list with open groups, scrolled partway, lift a child from the second group. The
 first group folds and the row you hold does not move. Hover the middle of another group's row: it
-rings, the copy says "Into …", and the dashed slot sits right under it, indented. Drop: the copy
-flies into that slot, the row is first in that group, and the group is open.
+rings and the copy says "Into …". Drop it in a slot between groups: it goes top level.
+
+## 10. A drop into a group lands first in it, in a slot under the group's row
+
+`status: owner`
+
+When the pointer is in the middle of a row that can take the lifted row (rule 9), open the dashed
+slot right under that row, indented as its child. On release the copy flies into that slot like
+any other drop (rule 6), the row becomes the group's first child, and the group opens below it.
+
+**Why:** Only the first child's place is right under the group's row, so that is the only slot
+that tells the truth about where the row lands (rule 2). Putting the row last would land it below
+children the folded group hides, so either the slot lies or the copy has to vanish into the row.
+money-manager puts it last and fades the copy out; that breaks rule 1.
+
+**Code:**
+
+```ts
+// the middle half of a row that can take the lifted row
+return { kind: 'into', index: i + 1, parentId: row.item.id }; // slot index: right under row i
+// on drop
+const position = target.kind === 'into' ? 0 : siblingsBeforeSlot;
+```
+
+**Check:** Lift a child and hover the middle of another group's row, above it and below it in the
+list. The row rings, the copy says "Into …" and the dashed slot sits right under it, indented.
+Drop: the copy flies into that slot without fading, the row is first in that group, and the group
+is open.
+
+<!-- 2026-12-02: "it should go under, not on top"; then "it's all good now" -->
 
 ## Done when
 
@@ -324,9 +366,9 @@ Run these in the project, on the real screen. Each line names the rule it proves
 - [ ] Dropping into the first and last slots of a rounded card, and a child among its siblings,
       nothing changes when the copy becomes the row: corners, text position, count, fill (rule 6).
 - [ ] With reduced motion on, the drop is instant and nothing slides (rule 8).
-- [ ] Nested: lifting a row folds the groups without moving the row; the middle of a row reads
-      "Into …" with the slot right under it; the drop flies into that slot, first in the group, and
-      opens it (rule 9).
+- [ ] Nested: lifting a row folds the groups without moving the row (rule 9); the middle of a row
+      reads "Into …" with the slot right under it, and the drop flies into that slot, first in the
+      group, and opens it (rules 2, 10).
 
 **Keyboard, with a screen reader on (VoiceOver: Cmd+F5)**
 
@@ -342,7 +384,7 @@ Run these in the project, on the real screen. Each line names the rule it proves
 
 ## Tests
 
-[`assets/drag-to-reorder/test.mjs`](assets/drag-to-reorder/test.mjs) checks rules 1 to 9 against
+[`assets/drag-to-reorder/test.mjs`](assets/drag-to-reorder/test.mjs) checks rules 1 to 10 against
 `drag-list.tsx` on [`test.html`](assets/drag-to-reorder/test.html), in Chromium, WebKit and
 Firefox. It records every frame of a drop to prove the copy stays opaque, glides over several
 frames, ends on the slot, and that no row moves when the real row takes over. Real touch input

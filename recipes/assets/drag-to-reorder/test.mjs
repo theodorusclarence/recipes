@@ -2,6 +2,7 @@
 // test-app.tsx is bundled into .build/ by scripts/build-fixtures.mjs before the tests run.
 // The feel of a drag on a phone (rule 5) and the lift pose (rule 1's look) are checked by hand.
 import { test, expect } from '@playwright/test';
+import { PNG } from 'pngjs';
 
 const list = (p, c) => p.locator(`[data-case="${c}"]`);
 const row = (p, c, id) => list(p, c).locator(`[data-test=row][data-id="${id}"]`);
@@ -81,15 +82,73 @@ const startSampling = (p, c) =>
           : null,
         rows,
       });
-      if (window.__samples.length < 60) requestAnimationFrame(tick);
+      if (window.__samples.length < 120) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }, c);
 
 const samples = async (p) => {
-  await p.waitForFunction(() => window.__samples.length >= 60);
+  await p.waitForFunction(() => window.__samples.length >= 120);
   return p.evaluate(() => window.__samples);
 };
+
+/** Pixels whose colour differs by more than `tolerance` on any channel between two screenshots. */
+function changedPixels(a, b, tolerance = 16) {
+  const x = PNG.sync.read(a);
+  const y = PNG.sync.read(b);
+  let changed = 0;
+  for (let i = 0; i < x.data.length; i += 4)
+    if ([0, 1, 2].some((k) => Math.abs(x.data[i + k] - y.data[i + k]) > tolerance)) changed++;
+  return changed;
+}
+
+/**
+ * Release a pointer drag and prove rules 2 and 4 on it. The copy is frozen on its last frame and
+ * the slot photographed; the drop then finishes and the same box is photographed again. The copy
+ * must land on the dashed slot, the real row must sit there after, and the two photos must match:
+ * any corner, indent, fill, count or text that differs is a jump the eye sees.
+ * Returns every frame recorded from the release on.
+ */
+async function release(p, c, id) {
+  const slot = await row(p, c, id).boundingBox();
+  const clip = { x: Math.round(slot.x), y: Math.round(slot.y), width: Math.round(slot.width), height: Math.round(slot.height) };
+  await startSampling(p, c);
+  await p.mouse.up();
+  await p.mouse.move(0, 0);
+  const frozen = await p.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let frames = 0;
+        const tick = () => {
+          const card = document.querySelector('[data-test=copy]');
+          const drop = card?.parentElement.getAnimations()[0];
+          if (!drop) return ++frames > 60 ? resolve(false) : requestAnimationFrame(tick);
+          window.__frozen = [...card.parentElement.getAnimations(), ...card.getAnimations({ subtree: true })];
+          for (const a of window.__frozen) {
+            a.pause();
+            a.currentTime = a.effect.getComputedTiming().endTime;
+          }
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+        };
+        tick();
+      }),
+  );
+  expect(frozen, 'the drop animates').toBe(true);
+  const landed = await copyBox(p);
+  const before = await p.screenshot({ clip });
+  await p.evaluate(() => window.__frozen.forEach((a) => a.play()));
+  await expect(copy(p)).toHaveCount(0);
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const after = await p.screenshot({ clip });
+
+  expect(Math.abs(landed.top - slot.y), 'the copy lands on the dashed slot').toBeLessThanOrEqual(1);
+  expect(Math.abs((await row(p, c, id).boundingBox()).y - slot.y), 'the row sits where the slot was').toBeLessThanOrEqual(1);
+  const changed = changedPixels(before, after);
+  test.info().annotations.push({ type: 'swap', description: `${changed} pixels changed` });
+  expect(changed, 'the landed copy and the row look the same').toBeLessThanOrEqual(4);
+  return samples(p);
+}
 
 test.beforeEach(async ({ page: p }) => {
   p.on('pageerror', (error) => {
@@ -118,9 +177,7 @@ test.describe('flat list', () => {
       await moveOver(p, 'flat', id, 0.75, at.x);
       expect((await copyBox(p)).opacity).toBe(1);
     }
-    await startSampling(p, 'flat');
-    await p.mouse.up();
-    const frames = (await samples(p)).filter((s) => s.copy);
+    const frames = (await release(p, 'flat', 'cash')).filter((s) => s.copy);
     expect(frames.length).toBeGreaterThan(3);
     for (const frame of frames) expect(frame.copy.opacity).toBe(1);
   });
@@ -142,9 +199,7 @@ test.describe('flat list', () => {
     const at = await lift(p, 'flat', 'cash');
     await moveOver(p, 'flat', 'card', 0.75, at.x);
     const landing = await tops(p, 'flat');
-    await startSampling(p, 'flat');
-    await p.mouse.up();
-    const all = await samples(p);
+    const all = await release(p, 'flat', 'cash');
     const flying = all.filter((s) => s.copy);
     const after = all.filter((s) => !s.copy);
 
@@ -176,9 +231,7 @@ test.describe('flat list', () => {
     test(`rule 6: a drop at the ${edge} edge lands with the card's rounded corners`, async ({ page: p }) => {
       const at = await lift(p, 'flat', id);
       await moveOver(p, 'flat', over, fraction, at.x);
-      await startSampling(p, 'flat');
-      await p.mouse.up();
-      const flying = (await samples(p)).filter((s) => s.copy);
+      const flying = (await release(p, 'flat', id)).filter((s) => s.copy);
       const [topLeft, bottomLeft] = flying.at(-1).copy.radius;
       expect(Math.abs(topLeft - want[0])).toBeLessThanOrEqual(1);
       expect(Math.abs(bottomLeft - want[1])).toBeLessThanOrEqual(1);
@@ -190,9 +243,7 @@ test.describe('flat list', () => {
     await moveOver(p, 'flat', 'wallet', 0.75, at.x);
     await p.mouse.move(at.x, at.y - 8, { steps: 12 });
     await p.waitForTimeout(350);
-    await startSampling(p, 'flat');
-    await p.mouse.up();
-    const all = await samples(p);
+    const all = await release(p, 'flat', 'bank');
     for (const frame of all.filter((s) => s.copy)) expect(frame.copy.opacity).toBe(1);
     expectSame(await tops(p, 'flat'), before);
     expect(await order(p, 'flat')).toBe(FLAT);
@@ -315,9 +366,7 @@ test.describe('nested list', () => {
       await expect(slot.locator('[data-test=slot]')).toHaveAttribute('data-indent', 'true');
       const landing = (await slot.boundingBox()).y;
 
-      await startSampling(p, 'nested');
-      await p.mouse.up();
-      const flying = (await samples(p)).filter((s) => s.copy);
+      const flying = (await release(p, 'nested', 'taxi')).filter((s) => s.copy);
       for (const frame of flying) expect(frame.copy.opacity).toBe(1);
       expect(Math.abs(flying.at(-1).copy.top - landing)).toBeLessThanOrEqual(1);
       expect(await order(p, 'nested')).toBe(order_);
@@ -331,8 +380,7 @@ test.describe('nested list', () => {
     await expect(row(p, 'nested', 'bills')).not.toHaveAttribute('data-into');
     await expect(live(p, 'nested')).toHaveText('Cafe moved to position 4 of 6');
     await expect(row(p, 'nested', 'cafe').locator('[data-test=slot]')).not.toHaveAttribute('data-indent');
-    await p.mouse.up();
-    await expect(copy(p)).toHaveCount(0);
+    await release(p, 'nested', 'cafe');
     expect(await order(p, 'nested')).toBe(
       'food,food/groceries,food/restaurant,transport,transport/fuel,transport/taxi,shopping,shopping/clothes,cafe,bills,health',
     );
@@ -344,8 +392,7 @@ test.describe('nested list', () => {
     await moveOver(p, 'nested', 'transport', 0.5, at.x);
     await expect(list(p, 'nested').locator('[data-into]')).toHaveCount(0);
     await moveOver(p, 'nested', 'shopping', 0.75, at.x);
-    await p.mouse.up();
-    await expect(copy(p)).toHaveCount(0);
+    await release(p, 'nested', 'food');
     expect(await order(p, 'nested')).toBe(
       'transport,transport/fuel,transport/taxi,shopping,shopping/clothes,food,food/cafe,food/groceries,food/restaurant,bills,health',
     );
@@ -377,9 +424,7 @@ test.describe('nested list', () => {
       expect(lifted).toEqual({ padding: body, background: before.background, count: before.count !== null });
 
       await moveOver(p, 'nested', over, fraction, at.x);
-      await startSampling(p, 'nested');
-      await p.mouse.up();
-      const last = (await samples(p)).filter((s) => s.copy).at(-1).copy;
+      const last = (await release(p, 'nested', id)).filter((s) => s.copy).at(-1).copy;
       const after = await looks(p, id);
       expect(Math.abs(last.label - after.label)).toBeLessThanOrEqual(1);
       if (after.count !== null) expect(Math.abs(last.count - after.count)).toBeLessThanOrEqual(1);

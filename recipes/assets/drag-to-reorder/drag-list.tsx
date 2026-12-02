@@ -415,6 +415,17 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
     return (index >= target.index ? layout.slotHeight : 0) - (index >= layout.origin ? layout.slotHeight : 0);
   };
 
+  /**
+   * Rule 4: where a row sits on screen, not in the DOM. The line between rows follows it, so a
+   * row that slides to the top loses its line and the row that lands below gains one.
+   */
+  const screenIndexOf = (row: Row) => {
+    if (!lifted || !layout || !target) return rows.indexOf(row);
+    if (row.item.id === lifted.id) return target.index;
+    const index = others.indexOf(row);
+    return index + (index >= target.index ? 1 : 0);
+  };
+
   const register = (id: string) => (node: HTMLElement | null) => {
     if (node) nodes.current.set(id, node);
     else nodes.current.delete(id);
@@ -457,6 +468,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
             row={row}
             name={row.item.name}
             offset={offsetOf(row)}
+            line={screenIndexOf(row) > 0}
             moving={!!layout && !still && !(phase.kind === 'settling' && row.item.id === liftedId)}
             placeholder={row.item.id === liftedId}
             indent={row.item.id === liftedId ? slotIndented : row.parentId !== null}
@@ -485,13 +497,21 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
               className="drag-copy drag-lifted"
               data-test="copy"
               data-keyboard={byKeyboard || undefined}
+              // Rule 4: on landing the copy gains the line its slot has above it.
+              data-line={(!!target && target.index > 0) || undefined}
+              data-into={target?.kind === 'into' || undefined}
               // Rule 6: the copy looks like the row it becomes in its current slot: indented
               // on the band in a group, flush on the surface at the top level.
               data-indent={(!!target && target.parentId !== null) || undefined}
               style={{ '--drag-lift-radius': liftCorners } as CSSProperties}
             >
+              {/* dnd-kit keeps the copy's last render while it lands, so the landing look is CSS:
+                  "Into Food" shows while aiming into a row and gives way to the row's own text. */}
               <span className="drag-row-label">
-                {phase.kind === 'lifted' && target?.kind === 'into' ? `Into ${items.find((i) => i.id === target.parentId)?.name}` : content(lifted)}
+                {content(lifted)}
+                {target?.kind === 'into' && (
+                  <span className="drag-copy-into">Into {items.find((i) => i.id === target.parentId)?.name}</span>
+                )}
               </span>
               {liftedHasKids && (
                 <span className="drag-toggle" aria-hidden>
@@ -514,6 +534,7 @@ function DragRow({
   row,
   name,
   offset,
+  line,
   moving,
   placeholder,
   indent,
@@ -526,6 +547,7 @@ function DragRow({
   row: Row;
   name: string;
   offset: number;
+  line: boolean;
   moving: boolean;
   placeholder: boolean;
   indent: boolean;
@@ -547,6 +569,7 @@ function DragRow({
       data-id={row.item.id}
       data-parent={row.parentId ?? undefined}
       data-into={into || undefined}
+      data-line={line || undefined}
       // Rule 3: rows never leave the layout during a drag. They slide by a transform, which
       // moves no other box, and the order in the DOM changes only at the drop.
       style={{
