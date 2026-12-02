@@ -67,7 +67,20 @@ const startSampling = (p, c) =>
           opacity: Number(getComputedStyle(r).opacity),
           slot: !!r.querySelector('[data-test=slot]'),
         };
-      window.__samples.push({ copy: card ? { top: card.parentElement.getBoundingClientRect().top, opacity } : null, rows });
+      const radius = card && getComputedStyle(card);
+      window.__samples.push({
+        copy: card
+          ? {
+              top: card.parentElement.getBoundingClientRect().top,
+              opacity,
+              radius: radius && [radius.borderTopLeftRadius, radius.borderBottomLeftRadius].map(parseFloat),
+              label: card.querySelector('.drag-row-label').getBoundingClientRect().left,
+              count: card.querySelector('.drag-toggle')?.getBoundingClientRect().left ?? null,
+              background: radius.backgroundColor,
+            }
+          : null,
+        rows,
+      });
       if (window.__samples.length < 60) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -155,6 +168,21 @@ test.describe('flat list', () => {
     }
     expect(await order(p, 'flat')).toBe('bank,card,cash,wallet,savings');
   });
+
+  for (const [edge, id, over, fraction, want] of [
+    ['top', 'wallet', 'cash', 0.2, [12, 0]],
+    ['bottom', 'bank', 'savings', 0.8, [0, 12]],
+  ])
+    test(`rule 6: a drop at the ${edge} edge lands with the card's rounded corners`, async ({ page: p }) => {
+      const at = await lift(p, 'flat', id);
+      await moveOver(p, 'flat', over, fraction, at.x);
+      await startSampling(p, 'flat');
+      await p.mouse.up();
+      const flying = (await samples(p)).filter((s) => s.copy);
+      const [topLeft, bottomLeft] = flying.at(-1).copy.radius;
+      expect(Math.abs(topLeft - want[0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(bottomLeft - want[1])).toBeLessThanOrEqual(1);
+    });
 
   test('rule 6: a drop where it started flies home and changes nothing', async ({ page: p }) => {
     const before = await tops(p, 'flat');
@@ -312,6 +340,39 @@ test.describe('nested list', () => {
     // The list stays as the drag showed it: folded.
     await expect(row(p, 'nested', 'cafe')).toHaveCount(0);
   });
+
+  /** Where the row's text and count sit, and its fill. */
+  const looks = (p, id) =>
+    row(p, 'nested', id).evaluate((li) => ({
+      label: li.querySelector('.drag-row-label').getBoundingClientRect().left,
+      count: li.querySelector('.drag-toggle')?.getBoundingClientRect().left ?? null,
+      background: getComputedStyle(li).backgroundColor,
+    }));
+
+  for (const [kind, id, over, fraction] of [
+    ['child', 'taxi', 'fuel', 0.2],
+    ['parent', 'food', 'shopping', 0.8],
+  ])
+    test(`rule 6: a lifted ${kind} looks like its row when it lifts and when it lands`, async ({ page: p }) => {
+      const before = await looks(p, id);
+      const at = await lift(p, 'nested', id);
+      const lifted = await copy(p).evaluate((el) => ({
+        padding: getComputedStyle(el).paddingLeft,
+        background: getComputedStyle(el).backgroundColor,
+        count: !!el.querySelector('.drag-toggle'),
+      }));
+      const body = await row(p, 'nested', id).locator('.drag-row-body').evaluate((el) => getComputedStyle(el).paddingLeft);
+      expect(lifted).toEqual({ padding: body, background: before.background, count: before.count !== null });
+
+      await moveOver(p, 'nested', over, fraction, at.x);
+      await startSampling(p, 'nested');
+      await p.mouse.up();
+      const last = (await samples(p)).filter((s) => s.copy).at(-1).copy;
+      const after = await looks(p, id);
+      expect(Math.abs(last.label - after.label)).toBeLessThanOrEqual(1);
+      if (after.count !== null) expect(Math.abs(last.count - after.count)).toBeLessThanOrEqual(1);
+      expect(last.background).toBe(after.background);
+    });
 
   test('rule 7: the keyboard moves a child among its own siblings only', async ({ page: p }) => {
     await handle(p, 'nested', 'cafe').focus();

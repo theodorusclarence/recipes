@@ -221,11 +221,28 @@ To land on the right pixels in dnd-kit:
 - Keep the transition off the lifted row while the copy lands, so dnd-kit reads its final position,
   not the start of a slide.
 
+The copy also looks like the row it becomes in its current slot, from the lift to the landing:
+
+- **Content:** the same text at the same inset, and the same trailing parts (a parent's child
+  count), so nothing appears or vanishes when the row takes over.
+- **Depth:** a copy headed for a slot inside a group is indented and on the group's band, like a
+  child; headed for the top level, it is flush on the surface. It eases between the two in 200ms
+  as you aim.
+- **Corners:** it lands with the corners the row shows in its slot. A row at the top or bottom of
+  a rounded card is clipped round on that edge, so the copy lands round there and square
+  elsewhere (`drag-list.tsx` reads the nearest clipping parent's radius into
+  `--drag-settle-radius`). The lift starts from the same corners.
+
 **Why:** A copy that vanishes on release, or that lands a few pixels off and snaps, reads as a
-glitch, and the eye loses the row it just placed.
+glitch, and the eye loses the row it just placed. Any difference between the landed copy and the
+row is a jump in the frame where one replaces the other. Found on 2026-12-02: a drop at the top or
+bottom of the card snapped its corners from square to round, and a child's text jumped 24px and
+its fill changed, because the copy was drawn as a top-level row.
 
 **Check:** Drop a row at the end of a long move. The copy flattens on the way and settles exactly
-into the slot. Drop a row back where it started: it glides home.
+into the slot. Drop a row back where it started: it glides home. Drop into the first and last
+slots of a rounded card, and a child among its siblings: no corner, text or fill changes when the
+copy turns into the row.
 
 ## 7. The keyboard does everything the pointer does
 
@@ -302,6 +319,8 @@ Run these in the project, on the real screen. Each line names the rule it proves
 - [ ] On release the copy flattens and settles into the slot, and no row moves after it lands
       (rules 4, 6).
 - [ ] A release where the row started glides it home and changes nothing (rule 6).
+- [ ] Dropping into the first and last slots of a rounded card, and a child among its siblings,
+      nothing changes when the copy becomes the row: corners, text position, count, fill (rule 6).
 - [ ] With reduced motion on, the drop is instant and nothing slides (rule 8).
 - [ ] Nested: lifting a row folds the groups without moving the row; the middle of a row reads
       "Into …"; a drop into a group lands last and opens it (rule 9).

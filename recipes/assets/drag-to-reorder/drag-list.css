@@ -81,8 +81,11 @@
 }
 
 .drag-toggle {
+  display: inline-grid;
+  place-items: center;
   min-width: 32px;
   height: 32px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
@@ -152,7 +155,7 @@
 .drag-copy {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 2px;
   box-sizing: border-box;
   height: 100%;
   min-height: 44px;
@@ -171,10 +174,12 @@
   color: var(--drag-fg);
 }
 
+/* The lift starts from the row's own corners (round where a card clips it). */
 @keyframes drag-lift {
   from {
     transform: none;
     box-shadow: none;
+    border-radius: var(--drag-lift-radius, 0);
   }
 }
 
@@ -190,7 +195,9 @@
     transition:
       transform 220ms var(--drag-ease),
       box-shadow 220ms var(--drag-ease),
-      border-radius 220ms var(--drag-ease);
+      border-radius 220ms var(--drag-ease),
+      padding-left 200ms var(--drag-ease),
+      background-color 200ms var(--drag-ease);
   }
 }
 
@@ -199,11 +206,18 @@
   animation: none;
 }
 
-/* Rule 6: landing, the copy turns into the row it becomes: flat, square, row fill. */
+/* A copy headed for a slot inside a group: indented, on the band, like the child it becomes. */
+.drag-copy[data-indent] {
+  padding-left: 40px;
+  background: var(--drag-band);
+}
+
+/* Rule 6: landing, the copy turns into the row it becomes: flat, row fill, and the corners
+   the row has in its slot (drag-list.tsx sets --drag-settle-radius). */
 .drag-settle .drag-lifted {
   transform: none;
   box-shadow: none;
-  border-radius: 0;
+  border-radius: var(--drag-settle-radius, 0);
 }
 
 .drag-sr-only {

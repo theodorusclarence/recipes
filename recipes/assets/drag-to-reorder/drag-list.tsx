@@ -20,7 +20,7 @@ import {
   type Modifier,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 
 export interface DragItem {
@@ -107,6 +107,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
   const [open, setOpen] = useState<Set<string>>(() => new Set(items.map((i) => i.id)));
   const [announcement, setAnnouncement] = useState('');
   const [byKeyboard, setByKeyboard] = useState(false);
+  const [liftCorners, setLiftCorners] = useState('0');
   const reducedMotion = useReducedMotion();
 
   const listRef = useRef<HTMLUListElement>(null);
@@ -341,6 +342,9 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
           ];
     },
     sideEffects: (params) => {
+      // Rule 6: land with the corners the row will have in its slot, so an edge row that a
+      // rounded card clips does not snap from square to round when it takes over.
+      params.dragOverlay.node.style.setProperty('--drag-settle-radius', clippedCorners(params.active.node));
       const undo = defaultDropAnimationSideEffects({
         className: { dragOverlay: 'drag-settle' },
         // The dashed slot hides under the landing copy.
@@ -361,6 +365,8 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
     if (!item) return;
     const keyboard = !(activatorEvent instanceof PointerEvent);
     liftTop.current = topOf(item.id);
+    const node = nodes.current.get(item.id);
+    setLiftCorners(node ? clippedCorners(node) : '0');
     pointerY.current = keyboard ? null : (activatorEvent as PointerEvent).clientY;
     if (listRef.current) listRef.current.style.minHeight = `${listRef.current.offsetHeight}px`;
     openBeforeLift.current = open;
@@ -484,10 +490,23 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
       {createPortal(
         <DragOverlay dropAnimation={still ? null : dropAnimation}>
           {lifted && (
-            <div className="drag-copy drag-lifted" data-test="copy" data-keyboard={byKeyboard || undefined}>
+            <div
+              className="drag-copy drag-lifted"
+              data-test="copy"
+              data-keyboard={byKeyboard || undefined}
+              // Rule 6: the copy looks like the row it becomes in its current slot: indented
+              // on the band in a group, flush on the surface at the top level.
+              data-indent={(target?.kind === 'slot' && target.parentId !== null) || undefined}
+              style={{ '--drag-lift-radius': liftCorners } as CSSProperties}
+            >
               <span className="drag-row-label">
                 {target?.kind === 'into' ? `Into ${items.find((i) => i.id === target.parentId)?.name}` : content(lifted)}
               </span>
+              {liftedHasKids && (
+                <span className="drag-toggle" aria-hidden>
+                  {items.filter((i) => parentOf(i) === lifted.id).length}
+                </span>
+              )}
               <span className="drag-handle-icon" aria-hidden>
                 ⋮⋮
               </span>
@@ -575,6 +594,28 @@ function DragRow({
       {placeholder && <div className="drag-slot" data-test="slot" data-indent={indent || undefined} />}
     </li>
   );
+}
+
+/**
+ * The corner radii a row shows where it sits: the radius of the nearest clipping parent on each
+ * corner the row touches, else 0. A row at the top of a rounded card is round on top only.
+ */
+function clippedCorners(node: HTMLElement) {
+  const box = node.getBoundingClientRect();
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+    const edge = el.getBoundingClientRect();
+    const top = Math.abs(box.top - edge.top) < 1;
+    const bottom = Math.abs(box.bottom - edge.bottom) < 1;
+    return [
+      top ? style.borderTopLeftRadius : '0px',
+      top ? style.borderTopRightRadius : '0px',
+      bottom ? style.borderBottomRightRadius : '0px',
+      bottom ? style.borderBottomLeftRadius : '0px',
+    ].join(' ');
+  }
+  return '0px';
 }
 
 function useReducedMotion() {
