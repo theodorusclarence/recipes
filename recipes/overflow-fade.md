@@ -3,7 +3,7 @@ name: overflow-fade
 title: Overflow fade
 summary: A scrolling box fades at the edge that has more to scroll, and the fade leaves once you reach the end.
 use-when: You add or change a box that scrolls inside the page. Any element with `overflow: auto` (`overflow-*-auto`), a chip row, a list with its own max height, a table that scrolls sideways.
-tested-with: tw-fade 0.10.0, vendored fade.css, Tailwind CSS 4.3, Base UI 1.9; Chromium 158, WebKit 27.2, Firefox 159
+tested-with: tw-fade 0.10.0, vendored fade.css, Tailwind CSS 4.3, Base UI 1.9; Chromium 158, WebKit 27.2, Firefox 159; vendored EdgeFade.swift on macOS 26.6
 ---
 
 # Overflow fade
@@ -27,6 +27,7 @@ edge, use `fade-top`, `fade-bottom`, `fade-start` or `fade-end`.
 |---|---|
 | Tailwind CSS v4 | [tw-fade](https://github.com/petekp/tw-fade) (recommended): sizes, RTL, blur and scrollbar options |
 | Anything else (plain CSS, CSS modules, another framework) | copy [`assets/overflow-fade/fade.css`](assets/overflow-fade/fade.css) into the project: about 100 lines, same technique, left-to-right only |
+| SwiftUI (macOS 15+, iOS 18+) | copy [`assets/overflow-fade/EdgeFade.swift`](assets/overflow-fade/EdgeFade.swift): a mask driven by the scroll position |
 | React Native | no CSS mask; see the note on rule 1 |
 
 **Tailwind:**
@@ -50,6 +51,26 @@ for rule 8 itself.
 ```html
 <div class="fade-y" style="max-height: 20rem; overflow-y: auto">…</div>
 <div class="fade-x" style="display: flex; overflow-x: auto; overscroll-behavior-x: none">…</div>
+```
+
+**SwiftUI:** copy `EdgeFade.swift` into the target and put `.edgeFade()` on the `ScrollView`. It
+reads how far the content runs past each edge with `onScrollGeometryChange` and masks that edge,
+so the classes above do not apply. How the rules map:
+
+- Rule 1: it is a `.mask`, so the surface behind the list shows through.
+- Rule 2: `.edgeFade(edges: .bottom)` fades one edge.
+- Rule 4: on macOS, `scrollerWidth` leaves a trailing strip unmasked so the scroll bar never
+  fades; match it to the content's trailing padding. Use 0 on iOS.
+- Rule 6: add `.id(tab)` to the `ScrollView` when tabs share it.
+- Add `.scrollBounceBehavior(.basedOnSize)` so a list that fits does not rubber-band.
+- Rules 7 and 8 have no SwiftUI equivalent here; they were not checked.
+
+```swift
+ScrollView { … }
+    .scrollBounceBehavior(.basedOnSize)
+    .edgeFade()
+    .frame(maxHeight: 500)
+    .id(tab)
 ```
 
 ## 1. Fade with a mask, never a painted overlay
