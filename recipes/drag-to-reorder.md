@@ -168,6 +168,14 @@ copy is still flying there: two rows for a moment. If the offsets clear with the
 on, every row slides back to zero and then jumps to its new place. If dnd-kit shows the row before
 the order commits, the dashed slot flashes for one frame.
 
+Found on 2026-12-02 by the swap pixel test, each invisible in a still screenshot of either state:
+the handle `<button>` did not inherit the page font, so the row's grip glyph was smaller than the
+copy's; the copy kept the pressed handle colour; the line above a row was drawn with a sibling
+selector, so it followed DOM order instead of where rows sit on screen; and a drop into a group
+landed still reading "Into Food". Draw lines from the row's screen position (`data-line`), give the
+handle `font: inherit`, and make every landing change a CSS transition under `drag-settle`:
+dnd-kit keeps the copy's last render while it lands, so a React change after release never shows.
+
 **Code:**
 
 ```tsx
@@ -387,7 +395,10 @@ Run these in the project, on the real screen. Each line names the rule it proves
 [`assets/drag-to-reorder/test.mjs`](assets/drag-to-reorder/test.mjs) checks rules 1 to 10 against
 `drag-list.tsx` on [`test.html`](assets/drag-to-reorder/test.html), in Chromium, WebKit and
 Firefox. It records every frame of a drop to prove the copy stays opaque, glides over several
-frames, ends on the slot, and that no row moves when the real row takes over. Real touch input
+frames and that no row moves when the real row takes over. Every pointer drop goes through one
+`release()` helper, which checks rules 2 and 4 on it: the copy lands on the dashed slot, the row
+sits there after, and a screenshot of the copy frozen on its last frame matches a screenshot of the
+real row, pixel for pixel. Add new drop cases through `release()`. Real touch input
 (rule 5's hold and swipe) runs in Chromium only, through the DevTools protocol; the other engines
 check `touch-action`. The page is a small React app, `test-app.tsx`, which
 `scripts/build-fixtures.mjs` bundles into `.build/` before the tests. How a drag feels on a phone
