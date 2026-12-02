@@ -16,7 +16,10 @@ recipes/
     fade.css                vendored code a project copies in (when the recipe needs it)
     test.html               one example per rule, for the tests
     test.mjs                the tests (Playwright)
+  assets/drag-to-reorder/
+    test-app.tsx            a React test page, bundled into .build/ before the tests
 scripts/test-helpers.mjs    shared test helpers (read pixels, find a focus ring)
+scripts/build-fixtures.mjs  bundles every assets/*/test-app.tsx (`npm run build:fixtures`)
 playwright.config.mjs       runs every recipe's tests in Chromium, WebKit and Firefox
 ```
 
@@ -176,8 +179,9 @@ A recipe is tested three ways, because each catches something the others miss.
 
 1. **The tests prove the rules.** `recipes/assets/<name>/test.html` holds one example per rule, and
    `test.mjs` measures it with Playwright in Chromium, WebKit and Firefox, against every
-   implementation in the Setup table. Where a "no" example proves the rule's Why (a border that
-   fades, a ring that is cut off), test that too. Use plain colours so a test can read pixels, and
+   implementation in the Setup table. A recipe whose code is a React component puts its page in
+   `test-app.tsx`; `test.html` loads the bundle from `.build/`. Where a "no" example proves the
+   rule's Why (a border that fades, a ring that is cut off), test that too. Use plain colours so a test can read pixels, and
    the helpers in `scripts/test-helpers.mjs`. A finding the tests turn up goes into the rule's Why,
    with the date and the engines. Run `npm test`; the `Test recipes` check runs it on every PR.
 2. **Checks by hand cover what a test cannot.** Feel on a phone, an iPhone bounce, a judgement of

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drag to reorder: test page</title>
+    <link rel="stylesheet" href="./drag-list.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px 16px;
+        background: #e4e4e7;
+        font: 15px/1.4 system-ui, sans-serif;
+      }
+      section {
+        max-width: 390px;
+        margin: 0 auto;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 13px;
+        text-transform: uppercase;
+        color: #52525b;
+      }
+      .card {
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      /* Room above and below the nested list, so the page can scroll to hold a row in place. */
+      .spacer {
+        height: 600px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Built from test-app.tsx by scripts/build-fixtures.mjs before the tests run. -->
+    <script src="./.build/test-app.js"></script>
+  </body>
+</html>

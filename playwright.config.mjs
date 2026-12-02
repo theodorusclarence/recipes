@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'recipes',
   testMatch: '**/test.mjs',
+  globalSetup: './scripts/build-fixtures.mjs',
   reporter: process.env.CI ? 'github' : 'list',
   use: { viewport: { width: 1200, height: 1000 }, deviceScaleFactor: 1 },
   projects: ['chromium', 'webkit', 'firefox'].map((browserName) => ({ name: browserName, use: { browserName } })),
