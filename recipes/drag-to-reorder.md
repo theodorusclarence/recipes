@@ -83,11 +83,9 @@ createPortal(
 **Check:** Drag a row slowly over the others, then release. At no point can you read a row through
 the copy.
 
-**Note:** One exception ships in money-manager. A drop into a folded group (rule 9) has no slot to
-fly to, so the copy sinks: it scales to 94% and fades out in 180ms. `drag-list.tsx` does the same.
-
-**Open question:** Is the sink allowed, or should a drop into a group open the group first and fly
-the copy into its new last slot?
+**Note:** money-manager sinks the copy into a folded group with a fade (scale to 94%, opacity to 0
+in 180ms). This recipe does not: a drop into a group flies into a real slot like any other drop
+(rule 9), so the copy never fades.
 
 ## 2. The lifted row keeps its box and shows a dashed slot
 
@@ -291,9 +289,12 @@ For a list of groups one level deep (a category with children):
   (an accent ring on the row, and the copy reads "Into Food"), and the top and bottom quarters open
   the slot above or below. A row with children of its own cannot go into another row; every row
   splits in halves for it.
+- "Move into" opens the dashed slot right under that row, indented as its child: the slot always
+  shows where the row will land, never where it last was.
 - A slot between the children of an open group drops into that group; the dashed slot is indented.
   A slot between top-level rows makes the row top-level.
-- A move into a group puts the row last in it, and that group opens. Otherwise the list stays as
+- A move into a group puts the row first in it, in the slot under the group's row, and that group
+  opens below it. The copy flies into that slot like any drop (rule 6). Otherwise the list stays as
   the drag left it: groups that folded stay folded.
 - The keyboard moves a row among its own siblings only. Moving a row to another group from the
   keyboard belongs in the row's edit sheet, as a parent picker.
@@ -304,7 +305,8 @@ that just placed one: the layout shift after a drop that rule 4 forbids.
 
 **Check:** In a list with open groups, scrolled partway, lift a child from the second group. The
 first group folds and the row you hold does not move. Hover the middle of another group's row: it
-rings and the copy says "Into …". Drop: the row is last in that group and the group is open.
+rings, the copy says "Into …", and the dashed slot sits right under it, indented. Drop: the copy
+flies into that slot, the row is first in that group, and the group is open.
 
 ## Done when
 
@@ -323,7 +325,8 @@ Run these in the project, on the real screen. Each line names the rule it proves
       nothing changes when the copy becomes the row: corners, text position, count, fill (rule 6).
 - [ ] With reduced motion on, the drop is instant and nothing slides (rule 8).
 - [ ] Nested: lifting a row folds the groups without moving the row; the middle of a row reads
-      "Into …"; a drop into a group lands last and opens it (rule 9).
+      "Into …" with the slot right under it; the drop flies into that slot, first in the group, and
+      opens it (rule 9).
 
 **Keyboard, with a screen reader on (VoiceOver: Cmd+F5)**
 

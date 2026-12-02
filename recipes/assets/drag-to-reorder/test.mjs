@@ -297,21 +297,33 @@ test.describe('nested list', () => {
     await p.mouse.up();
   });
 
-  test('rule 9: a drop on the middle of a row moves into it, last, and opens it', async ({ page: p }) => {
-    const at = await lift(p, 'nested', 'taxi');
-    await moveOver(p, 'nested', 'food', 0.5, at.x);
-    await expect(row(p, 'nested', 'food')).toHaveAttribute('data-into', 'true');
-    await expect(live(p, 'nested')).toHaveText('Move Taxi into Food');
-    await expect(copy(p)).toHaveText(/Into Food/);
-    const food = await row(p, 'nested', 'food').boundingBox();
-    await p.mouse.up();
-    await expect(copy(p)).toHaveCount(0);
-    expect(await order(p, 'nested')).toBe(
-      'food,food/cafe,food/groceries,food/restaurant,food/taxi,transport,transport/fuel,shopping,shopping/clothes,bills,health',
-    );
-    await expect(row(p, 'nested', 'taxi')).toBeVisible();
-    expect(Math.abs((await row(p, 'nested', 'food').boundingBox()).y - food.y)).toBeLessThanOrEqual(1);
-  });
+  for (const [where, parent, order_] of [
+    ['above', 'food', 'food,food/taxi,food/cafe,food/groceries,food/restaurant,transport,transport/fuel,shopping,shopping/clothes,bills,health'],
+    ['below', 'health', 'food,food/cafe,food/groceries,food/restaurant,transport,transport/fuel,shopping,shopping/clothes,bills,health,health/taxi'],
+  ])
+    test(`rule 9: the middle of a row ${where} opens the slot under it, and the drop lands there, first in the group`, async ({ page: p }) => {
+      const name = parent[0].toUpperCase() + parent.slice(1);
+      const at = await lift(p, 'nested', 'taxi');
+      await moveOver(p, 'nested', parent, 0.5, at.x);
+      await expect(row(p, 'nested', parent)).toHaveAttribute('data-into', 'true');
+      await expect(live(p, 'nested')).toHaveText(`Move Taxi into ${name}`);
+      await expect(copy(p)).toHaveText(new RegExp(`Into ${name}`));
+      // The slot sits right under the row it goes into, indented as a child.
+      const host = await row(p, 'nested', parent).boundingBox();
+      const slot = row(p, 'nested', 'taxi');
+      expect(Math.abs((await slot.boundingBox()).y - (host.y + host.height))).toBeLessThanOrEqual(1);
+      await expect(slot.locator('[data-test=slot]')).toHaveAttribute('data-indent', 'true');
+      const landing = (await slot.boundingBox()).y;
+
+      await startSampling(p, 'nested');
+      await p.mouse.up();
+      const flying = (await samples(p)).filter((s) => s.copy);
+      for (const frame of flying) expect(frame.copy.opacity).toBe(1);
+      expect(Math.abs(flying.at(-1).copy.top - landing)).toBeLessThanOrEqual(1);
+      expect(await order(p, 'nested')).toBe(order_);
+      expect(Math.abs((await row(p, 'nested', 'taxi').boundingBox()).y - landing)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await row(p, 'nested', parent).boundingBox()).y - host.y)).toBeLessThanOrEqual(1);
+    });
 
   test('rule 9: the edge of a row opens a slot, and a child dropped between groups goes top level', async ({ page: p }) => {
     const at = await lift(p, 'nested', 'cafe');

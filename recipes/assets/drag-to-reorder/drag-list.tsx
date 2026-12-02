@@ -32,9 +32,8 @@ export interface DragItem {
 
 /** Rule 5: a hold this long on the handle lifts the row; a move of 5px before it scrolls. */
 export const LIFT_DELAY_MS = 70;
-/** Rule 6: the drop lands in this time; a drop into a group sinks in SINK_MS. */
+/** Rule 6: the drop lands in this time. */
 export const SETTLE_MS = 220;
-export const SINK_MS = 180;
 const SLIDE_MS = 200;
 const EASE = 'cubic-bezier(0.165, 0.84, 0.44, 1)';
 
@@ -62,7 +61,7 @@ interface Layout {
 type Phase =
   | { kind: 'idle' }
   | { kind: 'lifted'; id: string; target: Target; layout: Layout | null }
-  | { kind: 'settling'; id: string; target: Target; layout: Layout | null; next: DragItem[] | null; sink: boolean };
+  | { kind: 'settling'; id: string; target: Target; layout: Layout | null; next: DragItem[] | null };
 
 const parentOf = (item: DragItem) => item.parentId ?? null;
 const sum = (heights: number[], end: number) => heights.slice(0, end).reduce((a, b) => a + b, 0);
@@ -127,7 +126,6 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
   const liftedHasKids = !!lifted && items.some((i) => parentOf(i) === lifted.id);
   const target = phase.kind === 'idle' ? null : phase.target;
   const layout = phase.kind === 'idle' ? null : phase.layout;
-  const sinking = phase.kind === 'settling' && phase.sink;
   // Rule 8: a keyboard drag and reduced motion move nothing; each step lands at once.
   const still = reducedMotion || byKeyboard;
 
@@ -172,7 +170,8 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
         if (canMoveInto(row)) {
           if (fraction < 0.25) return before(i);
           if (fraction > 0.75) return after(i);
-          return { kind: 'into', index: current.index, parentId: row.item.id };
+          // Rule 9: the slot opens right under the row, indented: where the row will land.
+          return { kind: 'into', index: i + 1, parentId: row.item.id };
         }
         return fraction < 0.5 ? before(i) : after(i);
       }
@@ -200,10 +199,8 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
 
   const dropOf = (t: Target): DragItem[] | null => {
     if (!lifted) return null;
-    const position =
-      t.kind === 'into'
-        ? items.filter((i) => parentOf(i) === t.parentId && i.id !== lifted.id).length
-        : others.slice(0, t.index).filter((r) => r.parentId === t.parentId).length;
+    // Rule 9: a move into a group lands first in it, in the slot shown under the group's row.
+    const position = t.kind === 'into' ? 0 : others.slice(0, t.index).filter((r) => r.parentId === t.parentId).length;
     const next = reorder(items, lifted.id, t.parentId, position);
     const same = next.every((item, i) => item.id === items[i].id && parentOf(item) === parentOf(items[i]));
     return same ? null : next;
@@ -309,8 +306,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
   const finish = () => {
     const p = live.current.phase;
     if (p.kind !== 'settling') return;
-    const anchorId = p.target.kind === 'into' && p.next ? p.target.parentId : p.id;
-    anchor.current = { id: anchorId, top: topOf(anchorId) };
+    anchor.current = { id: p.id, top: topOf(p.id) };
     pointerY.current = null;
     keyboardTop.current = null;
     if (p.next) {
@@ -325,21 +321,16 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
   finishRef.current = finish;
 
   const dropAnimation: DropAnimation = {
-    duration: sinking ? SINK_MS : SETTLE_MS,
+    duration: SETTLE_MS,
     easing: EASE,
     // Explicit offsets keep a drop in place animating: dnd-kit skips two equal keyframes,
     // and then the commit below would never run.
     keyframes: ({ transform }) => {
       const from = CSS.Transform.toString(transform.initial);
-      return sinking
-        ? [
-            { offset: 0, transform: from, opacity: 1 },
-            { offset: 1, transform: `${from} scale(0.94)`, opacity: 0 },
-          ]
-        : [
-            { offset: 0, transform: from },
-            { offset: 1, transform: CSS.Transform.toString(transform.final) },
-          ];
+      return [
+        { offset: 0, transform: from },
+        { offset: 1, transform: CSS.Transform.toString(transform.final) },
+      ];
     },
     sideEffects: (params) => {
       // Rule 6: land with the corners the row will have in its slot, so an edge row that a
@@ -392,14 +383,14 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
       if (listRef.current) listRef.current.style.minHeight = '';
       return setPhase({ kind: 'idle' });
     }
-    setPhase({ ...phase, kind: 'settling', next: null, sink: false, target: { kind: 'slot', index: layout.origin, parentId: parentOf(lifted!) } });
+    setPhase({ ...phase, kind: 'settling', next: null, target: { kind: 'slot', index: layout.origin, parentId: parentOf(lifted!) } });
   };
 
   const onDragEnd = () => {
     if (phase.kind !== 'lifted' || !lifted) return;
     const next = phase.layout ? dropOf(phase.target) : null;
     if (!next) return goHome(`${lifted.name} dropped; the order is unchanged`);
-    setPhase({ ...phase, kind: 'settling', next, sink: phase.target.kind === 'into' });
+    setPhase({ ...phase, kind: 'settling', next });
     setAnnouncement(`${describe(phase.target)}. Dropped.`);
   };
 
@@ -496,11 +487,11 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
               data-keyboard={byKeyboard || undefined}
               // Rule 6: the copy looks like the row it becomes in its current slot: indented
               // on the band in a group, flush on the surface at the top level.
-              data-indent={(target?.kind === 'slot' && target.parentId !== null) || undefined}
+              data-indent={(!!target && target.parentId !== null) || undefined}
               style={{ '--drag-lift-radius': liftCorners } as CSSProperties}
             >
               <span className="drag-row-label">
-                {target?.kind === 'into' ? `Into ${items.find((i) => i.id === target.parentId)?.name}` : content(lifted)}
+                {phase.kind === 'lifted' && target?.kind === 'into' ? `Into ${items.find((i) => i.id === target.parentId)?.name}` : content(lifted)}
               </span>
               {liftedHasKids && (
                 <span className="drag-toggle" aria-hidden>
