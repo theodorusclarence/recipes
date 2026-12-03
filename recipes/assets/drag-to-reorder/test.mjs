@@ -1,6 +1,7 @@
 // Tests for recipes/drag-to-reorder.md, run against assets/drag-to-reorder/drag-list.tsx.
 // test-app.tsx is bundled into .build/ by scripts/build-fixtures.mjs before the tests run.
 // The feel of a drag on a phone (rule 5) and the lift pose (rule 1's look) are checked by hand.
+import { writeFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { PNG } from 'pngjs';
 
@@ -152,8 +153,8 @@ async function release(p, c, id) {
   expect(Math.abs((await row(p, c, id).boundingBox()).y - slot.y), 'the row sits where the slot was').toBeLessThanOrEqual(1);
   const changed = changedPixels(before, after);
   if (changed > 4) {
-    await test.info().attach('landed-copy.png', { body: before, contentType: 'image/png' });
-    await test.info().attach('real-row.png', { body: after, contentType: 'image/png' });
+    writeFileSync(test.info().outputPath('landed-copy.png'), before);
+    writeFileSync(test.info().outputPath('real-row.png'), after);
   }
   test.info().annotations.push({ type: 'swap', description: `${changed} pixels changed` });
   expect(changed, 'the landed copy and the row look the same').toBeLessThanOrEqual(4);
