@@ -50,7 +50,9 @@ async function lift(p, c, id) {
 async function moveOver(p, c, id, fraction, x) {
   const b = await row(p, c, id).boundingBox();
   await p.mouse.move(x, b.y + b.height * fraction, { steps: 12 });
-  await p.waitForTimeout(350);
+  await p.waitForTimeout(100);
+  // Wait for the slide to finish rather than a fixed time: a slow machine is still mid-slide.
+  await p.waitForFunction((c) => document.querySelector(`[data-case="${c}"]`).getAnimations({ subtree: true }).length === 0, c);
 }
 
 /** Record every frame for about a second: the copy, and each row's top, opacity and slot. */
