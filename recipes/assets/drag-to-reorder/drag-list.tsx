@@ -116,6 +116,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
   const pointerY = useRef<number | null>(null);
   const keyboardTop = useRef<number | null>(null);
   const anchor = useRef<{ id: string; top: number } | null>(null);
+  const landing = useRef(false);
 
   const scrollEl = () => scroller ?? document.scrollingElement ?? document.documentElement;
   const scrollTop = () => scrollEl().scrollTop;
@@ -333,6 +334,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
       ];
     },
     sideEffects: (params) => {
+      landing.current = true;
       // Rule 6: land with the corners the row will have in its slot, so an edge row that a
       // rounded card clips does not snap from square to round when it takes over.
       params.dragOverlay.node.style.setProperty('--drag-settle-radius', clippedCorners(params.active.node));
@@ -371,6 +373,7 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
       layout: null,
       target: { kind: 'slot', index: start.findIndex((r) => r.item.id === item.id), parentId: parentOf(item) },
     });
+    landing.current = false;
     setAnnouncement(`Picked up ${item.name}`);
   };
 
@@ -401,10 +404,14 @@ export function DragList({ items, onChange, nested = false, label, scroller, ren
     if (phase.kind === 'settling' && still) finish();
   });
 
-  // A fallback in case dnd-kit skips the drop animation, which would skip its cleanup too.
+  // A fallback in case dnd-kit skips the drop animation, which would skip its cleanup too. It
+  // never cuts short a landing that started: on a busy main thread the flight can run long, and
+  // committing under it would show the row before the copy arrives.
   useEffect(() => {
     if (phase.kind !== 'settling' || still) return;
-    const timer = window.setTimeout(() => flushSync(() => finishRef.current()), SETTLE_MS + 150);
+    const timer = window.setTimeout(() => {
+      if (!landing.current) flushSync(() => finishRef.current());
+    }, SETTLE_MS + 150);
     return () => window.clearTimeout(timer);
   }, [phase.kind, still]);
 

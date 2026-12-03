@@ -112,27 +112,33 @@ function changedPixels(a, b, tolerance = 16) {
 async function release(p, c, id) {
   const slot = await row(p, c, id).boundingBox();
   const clip = { x: Math.round(slot.x), y: Math.round(slot.y), width: Math.round(slot.width), height: Math.round(slot.height) };
-  await startSampling(p, c);
-  await p.mouse.up();
-  await p.mouse.move(0, 0);
-  const frozen = await p.evaluate(
-    () =>
-      new Promise((resolve) => {
-        let frames = 0;
-        const tick = () => {
-          const card = document.querySelector('[data-test=copy]');
-          const drop = card?.parentElement.getAnimations()[0];
-          if (!drop) return ++frames > 60 ? resolve(false) : requestAnimationFrame(tick);
-          window.__frozen = [...card.parentElement.getAnimations(), ...card.getAnimations({ subtree: true })];
+  // Freeze the copy on its last frame the moment dnd-kit starts the landing. Polling for the
+  // animation afterwards races it: on a slow machine the 220ms flight is over first.
+  await p.evaluate(() => {
+    window.__frozenReady = new Promise((resolve) => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const flight = animate.apply(this, args);
+        const card = this.querySelector?.('[data-test=copy]');
+        if (card) {
+          Element.prototype.animate = animate;
+          getComputedStyle(card.querySelector('.drag-handle-icon')).color; // start the settle transitions
+          window.__frozen = [flight, ...card.getAnimations({ subtree: true })];
           for (const a of window.__frozen) {
             a.pause();
             a.currentTime = a.effect.getComputedTiming().endTime;
           }
           requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
-        };
-        tick();
-      }),
-  );
+        }
+        return flight;
+      };
+      setTimeout(() => resolve(false), 2000);
+    });
+  });
+  await startSampling(p, c);
+  await p.mouse.up();
+  await p.mouse.move(0, 0);
+  const frozen = await p.evaluate(() => window.__frozenReady);
   expect(frozen, 'the drop animates').toBe(true);
   const landed = await copyBox(p);
   const before = await p.screenshot({ clip });
@@ -145,6 +151,10 @@ async function release(p, c, id) {
   expect(Math.abs(landed.top - slot.y), 'the copy lands on the dashed slot').toBeLessThanOrEqual(1);
   expect(Math.abs((await row(p, c, id).boundingBox()).y - slot.y), 'the row sits where the slot was').toBeLessThanOrEqual(1);
   const changed = changedPixels(before, after);
+  if (changed > 4) {
+    await test.info().attach('landed-copy.png', { body: before, contentType: 'image/png' });
+    await test.info().attach('real-row.png', { body: after, contentType: 'image/png' });
+  }
   test.info().annotations.push({ type: 'swap', description: `${changed} pixels changed` });
   expect(changed, 'the landed copy and the row look the same').toBeLessThanOrEqual(4);
   return samples(p);
