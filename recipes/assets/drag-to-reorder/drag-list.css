@@ -1,0 +1,282 @@
+/* Drag to reorder: styles for drag-list.tsx. The recipe is recipes/drag-to-reorder.md.
+   Lift pose and settle from money-manager (apps/web/src/styles.css). Rename the tokens to yours. */
+
+:root {
+  --drag-surface: #fff;
+  --drag-band: #f4f4f5;
+  --drag-line: #e4e4e7;
+  --drag-hover: #f4f4f5;
+  --drag-fg: #18181b;
+  --drag-muted: #71717a;
+  --drag-accent: #2563eb;
+  --drag-accent-soft: color-mix(in oklch, var(--drag-accent) 8%, transparent);
+  --drag-ease: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --drag-shadow:
+    0 1px 2px oklch(0 0 0 / 0.08),
+    0 6px 12px -2px oklch(0 0 0 / 0.1),
+    0 18px 38px -6px oklch(0 0 0 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --drag-surface: #18181b;
+    --drag-band: #111113;
+    --drag-line: #27272a;
+    --drag-hover: #27272a;
+    --drag-fg: #fafafa;
+    --drag-muted: #a1a1aa;
+    --drag-accent: #60a5fa;
+    --drag-shadow:
+      0 0 0 1px oklch(1 0 0 / 0.1),
+      0 6px 12px -2px oklch(0 0 0 / 0.4),
+      0 18px 38px -6px oklch(0 0 0 / 0.55);
+  }
+}
+
+.drag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drag-row {
+  position: relative;
+  background: var(--drag-surface);
+  color: var(--drag-fg);
+}
+
+/* The line above a row, from where the row sits on screen (data-line), not its DOM position:
+   rows move by transform during a drag, so a sibling selector would draw it in the wrong place. */
+.drag-row[data-line] {
+  box-shadow: inset 0 1px var(--drag-line);
+}
+
+.drag-row[data-parent] {
+  background: var(--drag-band);
+}
+
+.drag-row-body {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding-left: 16px;
+  transition: background-color 150ms;
+}
+
+.drag-row-body[data-indent] {
+  padding-left: 40px;
+}
+
+/* Rule 9: the row a drop would move into. */
+.drag-row[data-into] .drag-row-body {
+  background: var(--drag-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--drag-accent);
+}
+
+.drag-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--drag-muted);
+  font: inherit;
+}
+
+/* Rule 5: the handle is the only drag target. It takes no touch scrolling, so a drag that
+   starts on it never scrolls the page; the rest of the row still scrolls. 44px wide. */
+.drag-handle {
+  display: grid;
+  font: inherit;
+  place-items: center;
+  align-self: stretch;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--drag-muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  outline: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.drag-handle .drag-handle-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  transition: background-color 150ms, color 150ms;
+}
+
+.drag-handle:hover .drag-handle-icon,
+.drag-handle:active .drag-handle-icon {
+  background: var(--drag-hover);
+  color: var(--drag-fg);
+}
+
+.drag-handle:focus-visible .drag-handle-icon {
+  box-shadow: 0 0 0 2px var(--drag-accent);
+}
+
+/* Rule 2: the lifted row keeps its box; its content hides behind a dashed slot. */
+.drag-row:has(> .drag-slot) > .drag-row-body {
+  visibility: hidden;
+}
+
+.drag-slot {
+  position: absolute;
+  inset: 4px 8px 4px 8px;
+  border: 2px dashed color-mix(in oklch, var(--drag-accent) 40%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--drag-accent) 7%, transparent);
+}
+
+.drag-slot[data-indent] {
+  left: 32px;
+}
+
+/* Rule 1: the copy that follows the pointer. Same height and padding as a row, solid fill. */
+.drag-copy {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 0 0 16px;
+  border-radius: 12px;
+  background: var(--drag-surface);
+  color: var(--drag-fg);
+  cursor: grabbing;
+  will-change: transform;
+}
+
+.drag-copy .drag-handle-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: var(--drag-fg);
+  transition: color 220ms var(--drag-ease);
+}
+
+/* The row's line, faded in on landing when the slot has a row above it. */
+.drag-copy::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--drag-line);
+  opacity: 0;
+  transition: opacity 220ms var(--drag-ease);
+}
+
+/* The lift starts from the row's own corners (round where a card clips it). */
+@keyframes drag-lift {
+  from {
+    transform: none;
+    box-shadow: none;
+    border-radius: var(--drag-lift-radius, 0);
+  }
+}
+
+/* Rule 1: the lift pose. Tilt, scale and shadow only: no opacity. */
+.drag-lifted {
+  transform: rotate(-1.6deg) scale(1.025);
+  box-shadow: var(--drag-shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drag-lifted {
+    animation: drag-lift 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition:
+      transform 220ms var(--drag-ease),
+      box-shadow 220ms var(--drag-ease),
+      border-radius 220ms var(--drag-ease),
+      padding-left 200ms var(--drag-ease),
+      background-color 200ms var(--drag-ease);
+  }
+}
+
+/* Rule 8: a keyboard lift takes the pose at once. */
+.drag-lifted[data-keyboard] {
+  animation: none;
+}
+
+/* A copy headed for a slot inside a group: indented, on the band, like the child it becomes. */
+.drag-copy[data-indent] {
+  padding-left: 40px;
+  background: var(--drag-band);
+}
+
+/* Rule 6: landing, the copy turns into the row it becomes: flat, row fill, and the corners
+   the row has in its slot (drag-list.tsx sets --drag-settle-radius). */
+.drag-settle .drag-lifted {
+  transform: none;
+  box-shadow: none;
+  border-radius: var(--drag-settle-radius, 0);
+}
+
+/* Aiming into a row, the copy reads "Into Food"; landing, it reads as the row again. */
+.drag-copy .drag-row-label {
+  position: relative;
+  transition: color 150ms;
+}
+
+.drag-copy-into {
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  color: var(--drag-fg);
+  transition: opacity 150ms;
+}
+
+.drag-copy[data-into] .drag-row-label {
+  color: transparent;
+}
+
+.drag-settle .drag-copy[data-into] .drag-row-label {
+  color: inherit;
+}
+
+.drag-settle .drag-copy-into {
+  opacity: 0;
+}
+
+/* The held handle is pressed; the landed row's handle is at rest. */
+.drag-settle .drag-copy .drag-handle-icon {
+  color: var(--drag-muted);
+}
+
+.drag-settle .drag-copy[data-line]::before {
+  opacity: 1;
+}
+
+.drag-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
