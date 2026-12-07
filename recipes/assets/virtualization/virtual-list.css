@@ -1,0 +1,56 @@
+/* Virtual list styles. The recipe is recipes/virtualization.md. Map --virtual-list-* to your tokens. */
+.virtual-list {
+  position: relative;
+  overflow-y: auto;
+  /* Rule 6: the virtualizer corrects the scroll itself; the browser's anchoring would do it twice. */
+  overflow-anchor: none;
+  /* Rule 12: scrolling past the end does not move the page behind. */
+  overscroll-behavior: contain;
+}
+
+.virtual-list-spacer {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.virtual-list-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  /* Rule 6: margins are not measured. Use the `gap` prop or padding inside the row. */
+  margin: 0;
+}
+
+/* Rule 17: the current heading sticks to the top. */
+.virtual-list-row[data-sticky] {
+  position: sticky;
+  z-index: 1;
+  background: var(--virtual-list-bg, Canvas);
+}
+
+/* Rule 17: the fade under the heading shows only once rows scroll under it. */
+.virtual-list-row[data-sticky]::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 12px;
+  background: linear-gradient(to bottom, var(--virtual-list-bg, Canvas), transparent);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  pointer-events: none;
+}
+
+.virtual-list-row[data-stuck]::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .virtual-list-row[data-sticky]::after {
+    transition: none;
+  }
+}
