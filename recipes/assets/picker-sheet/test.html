@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Picker sheet recipe</title>
+<link rel="stylesheet" href="./test.css">
+<button id="trigger" type="button" aria-haspopup="dialog" aria-controls="picker" aria-expanded="false">Choose person</button>
+<dialog id="picker" aria-label="Choose person">
+  <header>
+    <button id="back" type="button" hidden>Back</button>
+    <h2 id="title">Choose person</h2>
+    <button id="close" type="button">Close</button>
+  </header>
+  <input id="search" type="search" aria-label="Search people" placeholder="Search people">
+  <div id="choices"></div>
+  <footer><button type="button" id="create">Create person</button></footer>
+</dialog>
+<script defer src="./test-page.js"></script>
