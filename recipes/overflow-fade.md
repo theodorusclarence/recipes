@@ -177,8 +177,11 @@ short of it.
 `status: owner`
 
 If the box shows a scrollbar, draw it yourself as an element beside the masked viewport, with the
-same padding as the content on the faded side. If the box does not need a visible scrollbar, hide
-it with `scrollbar-width: none`.
+same padding as the content on the faded side. On a rounded surface, inset the track at least the
+inner corner radius (the radius minus the border) at each end, and keep the thumb a few pixels off
+the side border, so the thumb never runs into the curve; give the content a matching gutter on that
+side so the thumb never covers a highlighted row. If the box does not need a visible scrollbar,
+hide it with `scrollbar-width: none`.
 
 **Why:** After rule 3 the padding is inside the scroller, so a native scrollbar runs from edge to
 edge, past the first and last item. A native scrollbar cannot take that inset: the only hook,
@@ -203,8 +206,11 @@ import { ScrollArea } from '@base-ui/react/scroll-area';
 </ScrollArea.Root>
 ```
 
+On a rounded surface the thumb sitting in the corner curve looks cramped, even with the content's
+inset (owner, 2026-12-22, tebak-asal's region dropdown: 14px radius, 2.5px border, 6px padding).
+
 **Check:** Hover the box. The track starts at the first row and ends at the last, and the thumb is
-not faded.
+not faded. At both ends of the scroll, the thumb clears the corner curve and the side border.
 
 ## 5. A sideways scroller stops at its edges
 
@@ -367,7 +373,8 @@ Run these in the project, on the real screen. Each line names the rule it proves
       keeps its full colour (rule 2).
 - [ ] Items dissolve at the surface's edge, and the first item lines up with the content above it
       (rule 3).
-- [ ] A visible scrollbar runs from the first item to the last, and its thumb is not faded (rule 4).
+- [ ] A visible scrollbar runs from the first item to the last, clear of the corner curve, and its
+      thumb is not faded (rule 4).
 - [ ] Switching to shorter content leaves no fade behind (rule 6).
 - [ ] At 320px, the page does not scroll sideways and every strip scrolls inside its card (rule 9).
 
